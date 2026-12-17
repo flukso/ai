@@ -99,7 +99,7 @@ class McpServerKey(models.Model):
                 "error": {"code": -32000, "message": "Unknown tool"},
             }
         try:
-            with self.env.cr.savepoint(flush=False):
+            with self.env.cr.savepoint():
                 result = tool._execute_tool(**args) or {}
                 self._add_log(**result_vals, response=json.dumps(result))
             return {

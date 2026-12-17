@@ -461,3 +461,41 @@ class TestMcp(HttpCase):
         )
         key.hashed_key = key._hash_key("new-security-key")
         self.assertEqual(self._list_tools("new-security-key").status_code, 200)
+
+    def test_failed_tool_leaves_no_writes(self):
+        """Writes of a tool that fails are rolled back, even the ones that
+        were not flushed to the database yet when it failed."""
+        from unittest.mock import patch
+
+        self.server.description = "Untouched"
+        self.env.flush_all()
+
+        def write_then_fail(tool, *args, **kwargs):
+            tool.env["mcp.server"].sudo().browse(self.server.id).description = "Changed"
+            raise ValueError("Tool failed halfway")
+
+        with patch(
+            "odoo.addons.ai_tool.models.ai_tool.AiTool._execute_tool",
+            autospec=True,
+            side_effect=write_then_fail,
+        ):
+            request = self.url_open(
+                f"/mcp/{self.server.key}",
+                data=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "get_date", "arguments": {}},
+                    }
+                ),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self.security_key}",
+                },
+            )
+        self.assertEqual(request.json()["error"]["message"], "Tool failed halfway")
+        self.env.cr.execute(
+            "SELECT description FROM mcp_server WHERE id = %s", [self.server.id]
+        )
+        self.assertEqual(self.env.cr.fetchone()[0], "Untouched")
