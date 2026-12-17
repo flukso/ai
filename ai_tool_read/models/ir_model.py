@@ -35,8 +35,9 @@ class IrModel(models.Model):
             return forbidden
         # Skip a flag left on a model or field that is gone from the code.
         for flag in flags.filtered(
-            lambda rec: rec.model in registry
-            and rec.name in registry[rec.model]._fields
+            lambda rec: (
+                rec.model in registry and rec.name in registry[rec.model]._fields
+            )
         ):
             flagged_class = registry[flag.model]
             forbidden.update(

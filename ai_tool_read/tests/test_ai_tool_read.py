@@ -297,6 +297,9 @@ class TestAiToolRead(TransactionCase):
         self.assertEqual(res["records"][0]["email"], "tanaka@example.com")
         # Any other key keeps core's validation, with or without the flag.
         for vals in ({"index": True}, {"ai_no_read": True, "index": True}):
-            with self.subTest(vals=vals):
-                with self.assertRaises(UserError), self.cr.savepoint():
-                    self.email_field.write(vals)
+            with (
+                self.subTest(vals=vals),
+                self.assertRaises(UserError),
+                self.cr.savepoint(),
+            ):
+                self.email_field.write(vals)
