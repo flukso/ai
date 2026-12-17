@@ -58,7 +58,8 @@ class TestMcp(HttpCase):
                 "Authorization": "Bearer wrong",
             },
         )
-        self.assertEqual(request.status_code, 200)
+        self.assertEqual(request.status_code, 401)
+        self.assertEqual(request.headers.get("WWW-Authenticate"), "Bearer")
         response = json.loads(request.content.decode("utf-8"))
         self.assertIn("error", response)
 
@@ -375,6 +376,7 @@ class TestMcp(HttpCase):
         self.assertIn("get_date", [t["name"] for t in before.json()["result"]["tools"]])
         self.server.key_ids.expire_key()
         after = self.url_open(url, data=payload, headers=headers)
+        self.assertEqual(after.status_code, 401)
         self.assertEqual(after.json()["error"]["code"], -32000)
         self.assertNotIn("result", after.json())
 
@@ -414,7 +416,86 @@ class TestMcp(HttpCase):
                     "Authorization": f"Bearer {self.security_key}",
                 },
             )
-        self.assertEqual(request.status_code, 200, request.content.decode("utf-8"))
+        self.assertEqual(request.status_code, 401, request.content.decode("utf-8"))
         response = json.loads(request.content.decode("utf-8"))
+        self.assertEqual(self.server.key_ids.state, "expired")
         self.assertNotIn("result", response)
         self.assertIn("error", response)
+
+    def _list_tools(self, security_key=None):
+        return self.url_open(
+            f"/mcp/{self.server.key}",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {security_key or self.security_key}",
+            },
+        )
+
+    def test_malformed_payload(self):
+        request = self.url_open(
+            f"/mcp/{self.server.key}",
+            data="not json",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.security_key}",
+            },
+        )
+        self.assertEqual(request.status_code, 400)
+        self.assertEqual(request.json()["error"]["code"], -32700)
+
+    def test_deleted_key_is_revoked_at_once(self):
+        self.assertEqual(self._list_tools().status_code, 200)
+        self.server.key_ids.unlink()
+        self.assertEqual(self._list_tools().status_code, 401)
+
+    def test_archived_server_is_revoked_at_once(self):
+        self.assertEqual(self._list_tools().status_code, 200)
+        self.server.active = False
+        self.assertEqual(self._list_tools().status_code, 401)
+
+    def test_new_key_is_usable_at_once(self):
+        self.assertEqual(self._list_tools("new-security-key").status_code, 401)
+        key = self.env["mcp.server.key"].create(
+            {"name": "New Key", "server_id": self.server.id}
+        )
+        key.hashed_key = key._hash_key("new-security-key")
+        self.assertEqual(self._list_tools("new-security-key").status_code, 200)
+
+    def test_failed_tool_leaves_no_writes(self):
+        """Writes of a tool that fails are rolled back, even the ones that
+        were not flushed to the database yet when it failed."""
+        from unittest.mock import patch
+
+        self.server.description = "Untouched"
+        self.env.flush_all()
+
+        def write_then_fail(tool, *args, **kwargs):
+            tool.env["mcp.server"].sudo().browse(self.server.id).description = "Changed"
+            raise ValueError("Tool failed halfway")
+
+        with patch(
+            "odoo.addons.ai_tool.models.ai_tool.AiTool._execute_tool",
+            autospec=True,
+            side_effect=write_then_fail,
+        ):
+            request = self.url_open(
+                f"/mcp/{self.server.key}",
+                data=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "get_date", "arguments": {}},
+                    }
+                ),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self.security_key}",
+                },
+            )
+        self.assertEqual(request.json()["error"]["message"], "Tool failed halfway")
+        self.env.cr.execute(
+            "SELECT description FROM mcp_server WHERE id = %s", [self.server.id]
+        )
+        self.assertEqual(self.env.cr.fetchone()[0], "Untouched")

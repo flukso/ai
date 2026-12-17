@@ -28,7 +28,6 @@ class McpServerKey(models.Model):
                 "expired_on": fields.Datetime.now(),
             }
         )
-        self.env.transaction.invalidate_ormcache()
 
     _key_uniq = models.Constraint("unique (hashed_key)", "The key must be unique")
 
@@ -36,13 +35,34 @@ class McpServerKey(models.Model):
     def _hash_key(self, key):
         return sha256(key.encode()).hexdigest()
 
-    @api.ormcache("key", "security_key")
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        self.env.transaction.invalidate_ormcache()
+        return records
+
+    def write(self, vals):
+        result = super().write(vals)
+        self.env.transaction.invalidate_ormcache()
+        return result
+
+    def unlink(self):
+        result = super().unlink()
+        self.env.transaction.invalidate_ormcache()
+        return result
+
     def _get_mcp_server_by_key(self, key, security_key):
+        # Hash before hitting the cache, so that the plain security key is
+        # never kept in memory as a cache key.
+        return self._get_mcp_server_by_hashed_key(key, self._hash_key(security_key))
+
+    @api.ormcache("key", "hashed_key")
+    def _get_mcp_server_by_hashed_key(self, key, hashed_key):
         key = self.sudo().search(
             [
                 ("server_id.key", "=", key),
                 ("server_id.active", "=", True),
-                ("hashed_key", "=", self._hash_key(security_key)),
+                ("hashed_key", "=", hashed_key),
                 "|",
                 ("expiration_date", "=", False),
                 ("expiration_date", ">", fields.Datetime.now()),
@@ -79,7 +99,7 @@ class McpServerKey(models.Model):
                 "error": {"code": -32000, "message": "Unknown tool"},
             }
         try:
-            with self.env.cr.savepoint(flush=False):
+            with self.env.cr.savepoint():
                 result = tool._execute_tool(**args) or {}
                 self._add_log(**result_vals, response=json.dumps(result))
             return {
@@ -90,7 +110,9 @@ class McpServerKey(models.Model):
                     "content": [{"type": "text", "text": json.dumps(result)}],
                 },
             }
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
+            # Any tool failure is reported to the MCP client as a JSON-RPC
+            # error; the savepoint above already rolled back its writes.
             self._add_log(**result_vals, error=str(e))
             return {
                 "jsonrpc": "2.0",

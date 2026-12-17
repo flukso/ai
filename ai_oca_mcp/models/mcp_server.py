@@ -34,6 +34,18 @@ class McpServer(models.Model):
 
     _key_uniq = models.Constraint("unique (key)", "The key must be unique")
 
+    def write(self, vals):
+        result = super().write(vals)
+        # The key lookup is cached: archiving a server or changing its key
+        # must revoke access at once.
+        self.env.transaction.invalidate_ormcache()
+        return result
+
+    def unlink(self):
+        result = super().unlink()
+        self.env.transaction.invalidate_ormcache()
+        return result
+
     @api.depends("key")
     def _compute_url(self):
         base_url = self.env["ir.config_parameter"].sudo().get_str("web.base.url")
@@ -43,8 +55,10 @@ class McpServer(models.Model):
     def _get_instructions(self):
         self.ensure_one()
         lines = [
-            "This MCP server exposes Odoo AI tools. Calls execute with the"
-            " permissions of the user bound to the API key.",
+            (
+                "This MCP server exposes Odoo AI tools. Calls execute with the"
+                " permissions of the user bound to the API key."
+            ),
         ]
         if self.tool_ids:
             lines.append("")
