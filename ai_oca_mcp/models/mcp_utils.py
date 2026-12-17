@@ -54,11 +54,9 @@ def verify_secret(secret, hashed):
 
 
 def get_param_int(env, name, default):
-    value = env["ir.config_parameter"].sudo().get_param(name)
-    try:
-        return int(value) if value not in (None, False, "") else default
-    except ValueError:
-        return default
+    """The integer setting ``name``, or ``default`` when it is unset or not a
+    number."""
+    return env["ir.config_parameter"].sudo().get_int(name, default)
 
 
 def parse_networks(text):
@@ -78,7 +76,7 @@ def parse_networks(text):
 def network_allowed(env, address):
     """Whether ``address`` may reach the MCP endpoints. No list means everybody;
     a list without a single valid entry means nobody."""
-    text = env["ir.config_parameter"].sudo().get_param(ALLOWED_NETWORKS_PARAM)
+    text = env["ir.config_parameter"].sudo().get_str(ALLOWED_NETWORKS_PARAM)
     if not (text or "").strip():
         return True
     networks, invalid = parse_networks(text)

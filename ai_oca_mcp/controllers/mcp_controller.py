@@ -9,9 +9,8 @@ from ..models.mcp_utils import MAX_BODY_SIZE, network_allowed
 
 def base_url():
     """The address people reach this Odoo at, as the system parameter says."""
-    return (
-        request.env["ir.config_parameter"].sudo().get_param("web.base.url") or ""
-    ).rstrip("/")
+    url = request.env["ir.config_parameter"].sudo().get_str("web.base.url")
+    return url.rstrip("/")
 
 
 def read_body(limit=None):

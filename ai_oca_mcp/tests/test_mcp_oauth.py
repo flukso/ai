@@ -649,7 +649,7 @@ class TestMcpOauth(McpHttpCase):
         self.assertIn(self.client_rec, clients)
         self.assertNotIn(pending, clients)
         # It cannot change or make clients and connections.
-        with mute_logger("odoo.models", "odoo.addons.base.models.ir_rule"):
+        with mute_logger("odoo.models", "odoo.addons.base.models.ir_access"):
             with self.assertRaises(AccessError):
                 as_user["mcp.oauth.client"].create(
                     {"name": "Mine", "redirect_uris": REDIRECT}

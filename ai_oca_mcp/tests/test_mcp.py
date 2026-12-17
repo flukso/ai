@@ -196,7 +196,7 @@ class TestMcp(HttpCase):
         self.assertIn("structuredContent", response["result"])
         self.assertEqual(response["result"]["structuredContent"]["date"], "2024-01-01")
 
-    @mute_logger("odoo.models", "odoo.addons.base.models.ir_rule")
+    @mute_logger("odoo.models", "odoo.addons.base.models.ir_access")
     def test_internal_user_access(self):
         """A plain internal user can read the key (and its server) it owns,
         but cannot open records for which it has no key of its own."""
