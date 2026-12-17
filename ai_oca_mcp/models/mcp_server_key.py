@@ -90,7 +90,9 @@ class McpServerKey(models.Model):
                     "content": [{"type": "text", "text": json.dumps(result)}],
                 },
             }
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
+            # Any tool failure is reported to the MCP client as a JSON-RPC
+            # error; the savepoint above already rolled back its writes.
             self._add_log(**result_vals, error=str(e))
             return {
                 "jsonrpc": "2.0",

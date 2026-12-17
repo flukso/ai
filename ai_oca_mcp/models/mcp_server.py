@@ -43,8 +43,10 @@ class McpServer(models.Model):
     def _get_instructions(self):
         self.ensure_one()
         lines = [
-            "This MCP server exposes Odoo AI tools. Calls execute with the"
-            " permissions of the user bound to the API key.",
+            (
+                "This MCP server exposes Odoo AI tools. Calls execute with the"
+                " permissions of the user bound to the API key."
+            ),
         ]
         if self.tool_ids:
             lines.append("")
