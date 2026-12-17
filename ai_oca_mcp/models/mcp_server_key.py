@@ -28,7 +28,6 @@ class McpServerKey(models.Model):
                 "expired_on": fields.Datetime.now(),
             }
         )
-        self.env.transaction.invalidate_ormcache()
 
     _key_uniq = models.Constraint("unique (hashed_key)", "The key must be unique")
 
@@ -36,13 +35,34 @@ class McpServerKey(models.Model):
     def _hash_key(self, key):
         return sha256(key.encode()).hexdigest()
 
-    @api.ormcache("key", "security_key")
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        self.env.transaction.invalidate_ormcache()
+        return records
+
+    def write(self, vals):
+        result = super().write(vals)
+        self.env.transaction.invalidate_ormcache()
+        return result
+
+    def unlink(self):
+        result = super().unlink()
+        self.env.transaction.invalidate_ormcache()
+        return result
+
     def _get_mcp_server_by_key(self, key, security_key):
+        # Hash before hitting the cache, so that the plain security key is
+        # never kept in memory as a cache key.
+        return self._get_mcp_server_by_hashed_key(key, self._hash_key(security_key))
+
+    @api.ormcache("key", "hashed_key")
+    def _get_mcp_server_by_hashed_key(self, key, hashed_key):
         key = self.sudo().search(
             [
                 ("server_id.key", "=", key),
                 ("server_id.active", "=", True),
-                ("hashed_key", "=", self._hash_key(security_key)),
+                ("hashed_key", "=", hashed_key),
                 "|",
                 ("expiration_date", "=", False),
                 ("expiration_date", ">", fields.Datetime.now()),
