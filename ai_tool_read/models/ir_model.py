@@ -265,6 +265,7 @@ class IrModel(models.Model):
                 },
             },
         },
+        need="read",
     )
     def _ai_list_models(self):
         """List the concrete models the caller is allowed to read, leaving out
@@ -285,6 +286,7 @@ class IrModel(models.Model):
             "fields": {"type": "object", "additionalProperties": True},
             "hidden": {"type": "array", "items": {"type": "string"}},
         },
+        need="read",
     )
     def _ai_get_fields(self, model):
         """Describe the readable fields of ``model``, and list under ``hidden``
@@ -325,6 +327,7 @@ class IrModel(models.Model):
             "has_more": {"type": "boolean"},
             "inaccessible_fields": {"type": "array", "items": {"type": "string"}},
         },
+        need="read",
     )
     def _ai_search_read(
         self, model, domain=None, fields=None, limit=MAX_LIMIT, offset=0, order=None

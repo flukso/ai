@@ -21,13 +21,13 @@ AI Tool - Read
     :target: http://www.gnu.org/licenses/agpl-3.0-standalone.html
     :alt: License: AGPL-3
 .. |badge3| image:: https://img.shields.io/badge/github-OCA%2Fai-lightgray.png?logo=github
-    :target: https://github.com/OCA/ai/tree/18.0/ai_tool_read
+    :target: https://github.com/OCA/ai/tree/20.0/ai_tool_read
     :alt: OCA/ai
 .. |badge4| image:: https://img.shields.io/badge/weblate-Translate%20me-F47D42.png
-    :target: https://translation.odoo-community.org/projects/ai-18-0/ai-18-0-ai_tool_read
+    :target: https://translation.odoo-community.org/projects/ai-20-0/ai-20-0-ai_tool_read
     :alt: Translate me on Weblate
 .. |badge5| image:: https://img.shields.io/badge/runboat-Try%20me-875A7B.png
-    :target: https://runboat.odoo-community.org/builds?repo=OCA/ai&target_branch=18.0
+    :target: https://runboat.odoo-community.org/builds?repo=OCA/ai&target_branch=20.0
     :alt: Try me on Runboat
 
 |badge1| |badge2| |badge3| |badge4| |badge5|
@@ -69,8 +69,9 @@ display names computed on the fly, including the one Odoo adds to
 many2one values: they are built from other records' fields, which may be
 forbidden there.
 
-The flag keeps values out of the results, not out of searches: see
-*Known issues*.
+Forbidden fields are kept out of searches as well as results: they
+cannot be used in domains or ordering, directly or through a relational
+path. See *Known issues* for the remaining limits.
 
 **Table of contents**
 
@@ -152,6 +153,13 @@ A typical agent workflow:
    read are listed in ``inaccessible_fields``, while forbidden or
    restricted fields are simply absent from the records.
 
+   Domains and ordering may only use fields the agent may read. Use
+   record ids or explicit readable relational paths for relations, for
+   example ``[["parent_id", "=", 42]]`` or
+   ``[["parent_id.name", "ilike", "acme"]]``. Ordering by a relation
+   itself is rejected; use ``parent_id.id`` when ordering by the related
+   record id is intended.
+
 Example ``search_read`` arguments:
 
 .. code:: json
@@ -172,29 +180,27 @@ dedicated user holding only the rights it needs.
 Known issues / Roadmap
 ======================
 
-The tools keep forbidden values out of their results, not out of the
-searches an agent runs: they are not meant to stop an agent that probes
-for hidden values on purpose. Each case below still lets a forbidden
-value through:
+The tools reject domains and ordering that use hidden fields, including
+relational paths and nested ``any`` domains. They also reject text
+searches on a relational field itself
+(``[("partner_id", "ilike", "...")]``), because Odoo delegates them to
+the related model's name search, whose searched fields cannot be
+audited. Use an explicit readable path such as ``partner_id.name``
+instead. Ordering by a relational field is rejected for the same reason,
+except by its technical id (``parent_id.id``). Search-only fields with
+no computation are rejected because their search methods cannot be
+audited.
 
-- **Filtering on a forbidden field.**
-  ``[("email", "ilike", "@example.com")]`` lists the contacts whose
-  address matches, and repeating it on longer fragments rebuilds a whole
-  address. The same works on fields restricted by ``groups=``, which
-  Odoo does not check when searching, and on search-only fields:
-  ``phone_mobile_search`` rebuilds a phone number even when ``phone`` is
-  forbidden.
-- **Searching a relation by text.**
-  ``[("partner_id", "ilike", "@example.com")]`` searches contacts by
-  name, email included, and finds the orders of the contacts whose
-  address matches.
-- **Sorting.** Ordering on a forbidden field, or on a many2one (sorted
-  by the related record's display name), reveals the order of the hidden
-  values.
+Remaining limits:
+
 - **Copied values.** A value copied into another record is not linked to
   its source: the author's address in a chatter message
   (``mail.message.email_from``) is returned unless that field is flagged
   too.
+- **Custom searchable computed fields.** A computed field with a custom
+  search method must declare the fields it exposes in its compute
+  dependencies. If it does not, the dependency analysis cannot know that
+  it leaks them; flag the field itself as **AI Read Forbidden**.
 
 One more limit, which leaks nothing: a requested field that is
 forbidden, binary or restricted is simply missing from the records, with
@@ -206,7 +212,7 @@ Bug Tracker
 Bugs are tracked on `GitHub Issues <https://github.com/OCA/ai/issues>`_.
 In case of trouble, please check there if your issue has already been reported.
 If you spotted it first, help us to smash it by providing a detailed and welcomed
-`feedback <https://github.com/OCA/ai/issues/new?body=module:%20ai_tool_read%0Aversion:%2018.0%0A%0A**Steps%20to%20reproduce**%0A-%20...%0A%0A**Current%20behavior**%0A%0A**Expected%20behavior**>`_.
+`feedback <https://github.com/OCA/ai/issues/new?body=module:%20ai_tool_read%0Aversion:%2020.0%0A%0A**Steps%20to%20reproduce**%0A-%20...%0A%0A**Current%20behavior**%0A%0A**Expected%20behavior**>`_.
 
 Do not contact contributors directly about support or help with technical issues.
 
@@ -246,6 +252,6 @@ Current `maintainer <https://odoo-community.org/page/maintainer-role>`__:
 
 |maintainer-nobuQuartile| 
 
-This module is part of the `OCA/ai <https://github.com/OCA/ai/tree/18.0/ai_tool_read>`_ project on GitHub.
+This module is part of the `OCA/ai <https://github.com/OCA/ai/tree/20.0/ai_tool_read>`_ project on GitHub.
 
 You are welcome to contribute. To learn how please visit https://odoo-community.org/page/Contribute.
