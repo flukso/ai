@@ -352,6 +352,19 @@ class TestMcpHardening(McpHttpCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_body_that_is_not_an_object(self):
+        for body in ("[]", '[{"jsonrpc": "2.0", "id": 1, "method": "x"}]', "1", "null"):
+            response = self.url_open(
+                f"/mcp/{self.server.key}",
+                data=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self.secret}",
+                },
+            )
+            self.assertEqual(response.status_code, 400, body)
+            self.assertEqual(response.json()["error"]["code"], -32600, body)
+
     def test_old_logs_are_dropped(self):
         old = self.env["mcp.server.log"].create(
             {

@@ -93,7 +93,15 @@ class McpController(http.Controller):
                 status=400,
             )
         if not isinstance(payload, dict):
-            payload = {}
+            # Batches and bare values are not requests this server answers.
+            return request.make_json_response(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32600, "message": "Invalid Request"},
+                },
+                status=400,
+            )
         access = access.with_user(access.user_id.id)
         method = payload.get("method")
         if method == "initialize":
