@@ -65,6 +65,28 @@ class TestAiTool(TransactionCase):
             self.assertEqual(tool._execute_tool()["date"], "2024-01-01")
         self.assertEqual(tool._get_tool_definition()["inputSchema"]["type"], "object")
 
+    def test_tools_of_regular_users_with_a_cold_cache(self):
+        """Since 20.0 only ERP managers may read ir.model: a plain internal user
+        still lists and runs tools when the model of the tool is not cached, as
+        in a new request."""
+        user = self.env["res.users"].create(
+            {
+                "name": "Plain Tool User",
+                "login": "plain_tool_user",
+                "group_ids": [(6, 0, self.env.ref("base.group_user").ids)],
+            }
+        )
+        tool = self.env.ref("ai_tool.post_message").with_user(user)
+        self.assertFalse(tool.env["ir.model"].has_access("read"))
+        self.env.invalidate_all()
+        self.assertEqual(tool._get_tool_definition()["name"], "post_message")
+        self.env.invalidate_all()
+        self.assertEqual(tool._ai_need(), "write")
+        self.env.invalidate_all()
+        partner = self.partner.with_user(user)
+        tool._execute_tool(message="From a plain user", record=partner)
+        self.assertRegex(partner.message_ids[:1].body, "From a plain user")
+
 
 class TestAiToolSchemas(TransactionCase):
     def test_static_schema_is_kept(self):
