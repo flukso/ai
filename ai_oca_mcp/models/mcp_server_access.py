@@ -151,7 +151,10 @@ class McpServerAccess(models.AbstractModel):
 
     def _run_tool(self, payload, tool, arguments, log_vals):
         try:
-            with self.env.cr.savepoint(flush=False):
+            # A flushing savepoint: on failure it also drops the writes of the
+            # tool that are still in the cache, which the commit of the request
+            # would otherwise write.
+            with self.env.cr.savepoint():
                 result = tool._execute_tool(**arguments) or {}
                 text = json.dumps(result)
                 max_chars = get_param_int(

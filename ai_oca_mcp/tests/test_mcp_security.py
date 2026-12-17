@@ -274,6 +274,40 @@ class TestMcpHardening(McpHttpCase):
         )
         self.assertNotIn("secret_table", log.error)
 
+    def _write_then_fail(self, error):
+        """A tool that changes the server, without flushing, then fails."""
+        server_id = self.server.id
+
+        def run(tool, *args, **kwargs):
+            tool.env["mcp.server"].sudo().browse(server_id).description = "Changed"
+            raise error
+
+        return patch.object(
+            type(self.tool), "_execute_tool", autospec=True, side_effect=run
+        )
+
+    def _description_in_database(self):
+        self.env.cr.execute(
+            "SELECT description FROM mcp_server WHERE id = %s", [self.server.id]
+        )
+        return self.env.cr.fetchone()[0]
+
+    def test_failed_tool_leaves_no_writes(self):
+        """What a failed tool changed is undone, even what was not yet written
+        to the database when it failed: the call goes on to log the failure and
+        the request is committed."""
+        self.server.description = "Untouched"
+        self.env.flush_all()
+        for error in (UserError("Not allowed here"), RuntimeError("Unexpected")):
+            with (
+                self._write_then_fail(error),
+                mute_logger("odoo.addons.ai_oca_mcp.models.mcp_server_access"),
+            ):
+                self.tool_error(self.call_tool())
+            self.env.invalidate_all()
+            self.assertEqual(self._description_in_database(), "Untouched")
+            self.assertEqual(self.server.description, "Untouched")
+
     def test_unknown_tool_is_a_protocol_error(self):
         answer = self.call_tool("no_such_tool")
         self.assertEqual(answer["error"]["code"], -32602)
