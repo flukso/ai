@@ -33,8 +33,18 @@ class AiTool(models.Model):
         default="record",
     )
 
+    def _get_tool_model(self):
+        """Return the model that implements the tool, in the caller's env.
+
+        Since 20.0 plain internal users cannot read ``ir.model``: only the
+        technical model name is read with sudo, the tool itself still runs
+        with the caller's rights.
+        """
+        self.ensure_one()
+        return self.env[self.sudo().model_id.model]
+
     def _get_tool_definition(self):
-        func = getattr(self.env[self.model_id.model], self.function_name)
+        func = getattr(self._get_tool_model(), self.function_name)
         return {
             "name": self.name,
             "description": self.description,
@@ -74,19 +84,15 @@ class AiTool(models.Model):
         return plaintext2html(message)
 
     def _execute_tool(self, *args, record=None, **kwargs):
+        model = self._get_tool_model()
         if self.kind == "generic":
-            return getattr(self.env[self.model_id.model], self.function_name)(
-                *args, **kwargs
-            )
+            return getattr(model, self.function_name)(*args, **kwargs)
         if not record:
             raise ValueError("Record must be provided for non-generic tools")
         if self.kind == "generic_model":
-            return getattr(self.env[self.model_id.model], self.function_name)(
-                *args, record=record, **kwargs
-            )
-        elif record._name != self.model_id.model:
+            return getattr(model, self.function_name)(*args, record=record, **kwargs)
+        elif record._name != model._name:
             raise ValueError(
-                f"Record model {record._name} does not match tool "
-                f"model {self.model_id.model}"
+                f"Record model {record._name} does not match tool model {model._name}"
             )
         return getattr(record, self.function_name)(*args, **kwargs) or {}

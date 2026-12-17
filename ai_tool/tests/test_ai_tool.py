@@ -47,3 +47,22 @@ class TestAiTool(TransactionCase):
         tool.kind = "record"
         with self.assertRaises(ValueError):
             tool._execute_tool(message="Hello World", record=self.partner)
+
+    def test_tool_as_internal_user(self):
+        """A plain internal user cannot read ir.model, but can use tools."""
+        user = self.env["res.users"].create(
+            {
+                "name": "AI Tool Internal User",
+                "login": "ai_tool_internal_user",
+                "group_ids": [(6, 0, [self.env.ref("base.group_user").id])],
+            }
+        )
+        tool = self.env.ref("ai_tool.current_date").with_user(user)
+        # Make sure the ir.model row has to be read with the user's rights,
+        # as in a new HTTP request, instead of coming from the cache.
+        self.assertTrue(tool.model_id)
+        self.env["ir.model"].invalidate_model()
+        self.assertFalse(tool.env["ir.model"].has_access("read"))
+        self.assertEqual(tool._get_tool_definition()["name"], "get_date")
+        with freeze_time("2024-01-01"):
+            self.assertEqual(tool._execute_tool()["date"], "2024-01-01")
