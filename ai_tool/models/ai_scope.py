@@ -15,6 +15,16 @@ ACCESS_RANK = {code: rank for rank, (code, __) in enumerate(ACCESS_SELECTION)}
 NEED_RANK = {"read": 0, "write": 1, "delete": 2}
 
 
+def scope_ids_of(ids):
+    """The ids of scopes in what a caller sent, as a sorted tuple: only integers
+    are taken, anything else is ignored."""
+    if not isinstance(ids, list | tuple):
+        return ()
+    return tuple(
+        sorted({i for i in ids if isinstance(i, int) and not isinstance(i, bool)})
+    )
+
+
 class AiScope(models.Model):
     """
     It allows to limit the permissions of the AI when it acts for a person.
@@ -76,10 +86,9 @@ class AiScope(models.Model):
         The scopes the call names, archived ones included. The caller sends
         only ids, so anything else is ignored; they can only narrow.
         """
-        ids = self.env.context.get("ai_scope_ids")
-        if not isinstance(ids, list | tuple):
+        ids = scope_ids_of(self.env.context.get("ai_scope_ids"))
+        if not ids:
             return self.browse()
-        ids = [i for i in ids if isinstance(i, int) and not isinstance(i, bool)]
         # Sudo: called from _get_group_ids(), where an access check would recurse.
         return self.sudo().with_context(active_test=False).browse(ids).exists()
 
@@ -199,8 +208,8 @@ class AiScope(models.Model):
 
     @api.model
     def _clear_caches(self):
-        """The caches of access and menus are keyed on the groups themselves, so they
-        follow a scope that changes. The one of the record rules is keyed on the ids
-        of the scopes, not on what they say."""
+        """The caches of access are keyed on the ids of the scopes, not on what
+        they say: drop them, as a change of ``ir.access`` does."""
         self.env.invalidate_all()
-        self.env.registry.clear_cache()
+        self.env.transaction.invalidate_access_cache()
+        self.env.transaction.invalidate_ormcache("stable")

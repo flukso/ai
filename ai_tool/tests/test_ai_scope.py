@@ -91,7 +91,7 @@ class TestAiScope(TransactionCase):
             env = env(context=dict(env.context, ai_call=True, ai_scope_ids=garbage))
             self.assertEqual(env["ai.scope"]._forced(), self.Scope)
 
-    # --- record rules -------------------------------------------------------
+    # --- access domains -------------------------------------------------------
 
     def test_dropping_a_group_never_widens_the_records(self):
         """The scope drops the group whose rule limits the tags."""
@@ -99,25 +99,30 @@ class TestAiScope(TransactionCase):
         every, own = self.env["res.groups"].create(
             [{"name": "Writes every tag"}, {"name": "Writes own tags"}]
         )
-        self.env["ir.model.access"].create(
+        self.env["ir.access"].create(
             [
                 {
-                    "name": group.name,
+                    "name": every.name,
                     "model_id": category_model.id,
-                    "group_id": group.id,
-                    "perm_read": True,
-                    "perm_write": True,
-                }
-                for group in every | own
+                    "group_id": every.id,
+                    "operation": "ru",
+                },
+                {
+                    "name": own.name,
+                    "model_id": category_model.id,
+                    "group_id": own.id,
+                    "operation": "ru",
+                },
+                {
+                    # Since 20.0 the domain of a group only adds: this is the
+                    # rule of a group as a restriction that reads the groups.
+                    "name": "Own tags",
+                    "model_id": category_model.id,
+                    "operation": "ru",
+                    "domain": f"[('name', '=', 'Mine')] if {own.id} in "
+                    "user.all_group_ids.ids else []",
+                },
             ]
-        )
-        self.env["ir.rule"].create(
-            {
-                "name": "Own tags",
-                "model_id": category_model.id,
-                "groups": own.ids,
-                "domain_force": "[('name', '=', 'Mine')]",
-            }
         )
         mine, other = self.env["res.partner.category"].create(
             [{"name": "Mine"}, {"name": "Other"}]
@@ -137,11 +142,12 @@ class TestAiScope(TransactionCase):
 
     def _rule_asking_for_groups(self, condition):
         """Only Contact Creation sees every tag; the scope drops it."""
-        self.env["ir.rule"].create(
+        self.env["ir.access"].create(
             {
                 "name": "Tags by group",
                 "model_id": self.env["ir.model"]._get("res.partner.category").id,
-                "domain_force": f"[] if {condition} else [('name', '=', 'Mine')]",
+                "operation": "crud",
+                "domain": f"[] if {condition} else [('name', '=', 'Mine')]",
             }
         )
         mine, other = self.env["res.partner.category"].create(
@@ -240,15 +246,12 @@ class TestAiScope(TransactionCase):
             self.Scope.with_user(plain).create({"name": "No"})
 
     def _open_access(self):
-        self.env["ir.model.access"].create(
+        self.env["ir.access"].create(
             {
                 "name": "ai.scope test",
                 "model_id": self.env["ir.model"]._get("ai.scope").id,
                 "group_id": self.group_user.id,
-                "perm_read": True,
-                "perm_write": True,
-                "perm_create": True,
-                "perm_unlink": True,
+                "operation": "crud",
             }
         )
 
